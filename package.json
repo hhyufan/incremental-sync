@@ -16,7 +16,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/hhyufan/mokidown-plugin-incremental-sync.git"
+    "url": "https://github.com/hhyufan/incremental-sync.git"
   },
   "scripts": {
     "start": "node bin/cli.mjs",
