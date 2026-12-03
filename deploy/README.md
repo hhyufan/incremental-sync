@@ -11,8 +11,8 @@
 ## 方式一：一键脚本（systemd + Caddy 自动 TLS）
 
 ```bash
-git clone https://github.com/hhyufan/mokidown-plugin-incremental-sync.git
-cd mokidown-plugin-incremental-sync
+git clone https://github.com/hhyufan/incremental-sync.git
+cd incremental-sync
 sudo bash deploy/install.sh sync.example.com
 ```
 

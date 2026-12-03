@@ -2,7 +2,7 @@
 /**
  * One-command sync server for the MokiDown incremental-sync plugin.
  *
- *   npx github:hhyufan/mokidown-plugin-incremental-sync
+ *   npx github:hhyufan/incremental-sync
  *
  * What it does:
  *   1. reuses/generates an access token (~/.mokidown-sync/token);

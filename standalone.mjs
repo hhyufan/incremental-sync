@@ -5,7 +5,7 @@ var __esm = (fn, res) => function __init() {
   return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
 };
 
-// ../mokidown-plugin-incremental-sync/bin/foreground.mjs
+// ../incremental-sync/bin/foreground.mjs
 var foreground_exports = {};
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
@@ -183,7 +183,7 @@ Ctrl+C to stop.
 }
 var args, flag, has, PORT, PROXY_PORT, USE_TUNNEL, HOME, TOKEN_FILE, DATA_DIR, TOOLS_DIR, children, stopping, shutdown;
 var init_foreground = __esm({
-  "../mokidown-plugin-incremental-sync/bin/foreground.mjs"() {
+  "../incremental-sync/bin/foreground.mjs"() {
     args = process.argv.slice(2);
     flag = (name, fallback) => {
       const index = args.indexOf(name);
@@ -229,13 +229,13 @@ Failed to start: ${error.message}`);
   }
 });
 
-// ../mokidown-plugin-incremental-sync/server/runtime/errors.mjs
+// ../incremental-sync/server/runtime/errors.mjs
 function requireValue(condition, message) {
   if (!condition) throw new ApiError(400, "INVALID_REQUEST", message);
 }
 var ApiError;
 var init_errors = __esm({
-  "../mokidown-plugin-incremental-sync/server/runtime/errors.mjs"() {
+  "../incremental-sync/server/runtime/errors.mjs"() {
     ApiError = class extends Error {
       constructor(status, code, message, details = {}) {
         super(message);
@@ -245,7 +245,7 @@ var init_errors = __esm({
   }
 });
 
-// ../mokidown-plugin-incremental-sync/server/runtime/plugins/cloud-sync.mjs
+// ../incremental-sync/server/runtime/plugins/cloud-sync.mjs
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 function validateBody(body) {
@@ -265,7 +265,7 @@ function validateBody(body) {
 }
 var empty, hash, safeId, metadata, cloudSyncPlugin;
 var init_cloud_sync = __esm({
-  "../mokidown-plugin-incremental-sync/server/runtime/plugins/cloud-sync.mjs"() {
+  "../incremental-sync/server/runtime/plugins/cloud-sync.mjs"() {
     init_errors();
     empty = () => ({ seq: 0, files: {}, receipts: {}, config: { protocolVersion: 3, updatedAt: 0 } });
     hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -396,7 +396,7 @@ var init_cloud_sync = __esm({
   }
 });
 
-// ../mokidown-plugin-incremental-sync/server/runtime/server.mjs
+// ../incremental-sync/server/runtime/server.mjs
 import { createServer as createServer2 } from "node:http";
 import { createHash as createHash2, timingSafeEqual, randomUUID } from "node:crypto";
 async function readBody(req) {
@@ -502,7 +502,7 @@ function createPluginServer(config, storage2, availablePlugins = [cloudSyncPlugi
 }
 var digest, MAX_BODY;
 var init_server = __esm({
-  "../mokidown-plugin-incremental-sync/server/runtime/server.mjs"() {
+  "../incremental-sync/server/runtime/server.mjs"() {
     init_errors();
     init_cloud_sync();
     digest = (text) => createHash2("sha256").update(text).digest();
@@ -510,7 +510,7 @@ var init_server = __esm({
   }
 });
 
-// ../mokidown-plugin-incremental-sync/server/runtime/storage.mjs
+// ../incremental-sync/server/runtime/storage.mjs
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 async function openStorage(config) {
@@ -626,7 +626,7 @@ async function openStorage(config) {
 }
 var StateStore;
 var init_storage = __esm({
-  "../mokidown-plugin-incremental-sync/server/runtime/storage.mjs"() {
+  "../incremental-sync/server/runtime/storage.mjs"() {
     init_errors();
     StateStore = class {
       constructor(adapter, maxBytes) {
@@ -656,7 +656,7 @@ var init_storage = __esm({
   }
 });
 
-// ../mokidown-plugin-incremental-sync/server/runtime/legacy.mjs
+// ../incremental-sync/server/runtime/legacy.mjs
 import { readFile, copyFile, mkdir as mkdir2 } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash as createHash3 } from "node:crypto";
@@ -744,20 +744,20 @@ async function openLegacyStorage(directory2) {
 }
 var hash2;
 var init_legacy = __esm({
-  "../mokidown-plugin-incremental-sync/server/runtime/legacy.mjs"() {
+  "../incremental-sync/server/runtime/legacy.mjs"() {
     init_storage();
     hash2 = (value) => createHash3("sha256").update(value).digest("hex");
   }
 });
 
-// ../mokidown-plugin-incremental-sync/server/index.mjs
+// ../incremental-sync/server/index.mjs
 var server_exports = {};
 import { join as join2 } from "node:path";
 import { homedir } from "node:os";
 import { readFileSync as readFileSync2 } from "node:fs";
 var directory, token, storage, server;
 var init_server2 = __esm({
-  async "../mokidown-plugin-incremental-sync/server/index.mjs"() {
+  async "../incremental-sync/server/index.mjs"() {
     init_server();
     init_legacy();
     directory = process.env.DATA_DIR || join2(homedir(), ".mokidown-sync/data");
@@ -772,7 +772,7 @@ var init_server2 = __esm({
   }
 });
 
-// ../mokidown-plugin-incremental-sync/server/proxy.mjs
+// ../incremental-sync/server/proxy.mjs
 var proxy_exports = {};
 import http from "node:http";
 function takeToken(client) {
@@ -794,7 +794,7 @@ function allowedPath(pathname) {
 }
 var TARGET, PORT2, TOKEN, RATE_LIMIT, RATE_WINDOW, ALLOW_PATHS, upstream, buckets, server2;
 var init_proxy = __esm({
-  "../mokidown-plugin-incremental-sync/server/proxy.mjs"() {
+  "../incremental-sync/server/proxy.mjs"() {
     TARGET = process.env.TARGET || "http://127.0.0.1:4319";
     PORT2 = Number(process.env.PROXY_PORT || 4320);
     TOKEN = process.env.SYNC_TOKEN || "";
@@ -847,7 +847,7 @@ var init_proxy = __esm({
   }
 });
 
-// ../mokidown-plugin-incremental-sync/bin/cli.mjs
+// ../incremental-sync/bin/cli.mjs
 import { spawn as spawn2 } from "node:child_process";
 import { createServer as createServer3 } from "node:http";
 import { mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2, unlinkSync, openSync, closeSync } from "node:fs";

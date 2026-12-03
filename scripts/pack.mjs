@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 const root=resolve(import.meta.dirname,'..'),output=resolve(root,'releases/service-plugins');
 const result=await packagePlugin(resolve(root,'client'),{outDirectory:output});
 const {manifest,filename,digest,text}=result;
-const catalog=[{id:manifest.id,name:manifest.name,version:manifest.version,url:`https://github.com/hhyufan/mokidown-plugin-incremental-sync/releases/download/v${manifest.version}/${filename}`,sha256:digest,checksumMode:'canonical-json-v1',permissions:manifest.permissions,fileExtensions:manifest.fileExtensions,description:'Document-scoped incremental sync with your own service and database.',descriptionZh:'按当前文档显示状态，通过编辑器处理差异并同步到自建服务。'}];
+const catalog=[{id:manifest.id,name:manifest.name,version:manifest.version,url:`https://github.com/hhyufan/incremental-sync/releases/download/v${manifest.version}/${filename}`,sha256:digest,checksumMode:'canonical-json-v1',permissions:manifest.permissions,fileExtensions:manifest.fileExtensions,description:'Document-scoped incremental sync with your own service and database.',descriptionZh:'按当前文档显示状态，通过编辑器处理差异并同步到自建服务。'}];
 await mkdir(output,{recursive:true});
 const serialized=JSON.stringify(catalog,null,2)+'\n';await writeFile(resolve(root,'catalog.json'),serialized);await writeFile(resolve(output,'catalog.json'),serialized);
 await writeFile(resolve(output,'SHA256SUMS'),`${createHash('sha256').update(text).digest('hex')}  ${filename}\n${createHash('sha256').update(serialized).digest('hex')}  catalog.json\n`);

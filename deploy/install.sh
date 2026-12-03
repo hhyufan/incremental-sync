@@ -14,7 +14,7 @@ if [ -z "$DOMAIN" ]; then
   exit 1
 fi
 
-APP_DIR=/opt/mokidown-plugin-incremental-sync
+APP_DIR=/opt/incremental-sync
 DATA_DIR=/var/lib/mokidown-sync
 ENV_FILE=/etc/mokidown-sync.env
 USER_NAME=mokidown-sync

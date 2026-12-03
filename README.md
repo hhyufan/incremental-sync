@@ -7,14 +7,14 @@
 需要 Node.js 22.13 或更新版本，支持 Windows、Linux、macOS。
 
 ```sh
-npx github:hhyufan/mokidown-plugin-incremental-sync start
-npx github:hhyufan/mokidown-plugin-incremental-sync status
-npx github:hhyufan/mokidown-plugin-incremental-sync stop
+npx github:hhyufan/incremental-sync start
+npx github:hhyufan/incremental-sync status
+npx github:hhyufan/incremental-sync stop
 ```
 
 `start` 默认在后台运行，命令返回后可以关闭终端。省略子命令也会后台启动。`stop` 同时关闭服务、内置代理和隧道；`status` 显示运行状态、PID、当前地址和日志位置。重复启动复用现有实例。`run` 保留前台模式，供 Docker / systemd 管理。
 
-单文件部署：从 [v1.8.0 Release](https://github.com/hhyufan/mokidown-plugin-incremental-sync/releases/tag/v1.8.0) 下载 `standalone.mjs`，放在固定目录：
+单文件部署：从 [v1.8.0 Release](https://github.com/hhyufan/incremental-sync/releases/tag/v1.8.0) 下载 `standalone.mjs`，放在固定目录：
 
 ```sh
 node standalone.mjs start
