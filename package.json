@@ -18,10 +18,11 @@
     "type": "git",
     "url": "https://github.com/hhyufan/incremental-sync.git"
   },
+  "workspaces": ["client"],
   "scripts": {
     "start": "node bin/cli.mjs",
     "smoke": "node server/smoke-test.mjs",
-    "sync:sdk": "node scripts/sync-sdk.mjs",
+    "check:plugin": "npm run check --workspace client",
     "build:plugin": "node scripts/pack.mjs",
     "test:plugin": "node --test client/test/*.test.mjs",
     "build:standalone": "node scripts/build-standalone.mjs",
