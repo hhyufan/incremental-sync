@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {build} from 'esbuild';
+import { packagePlugin } from '../../scripts/lib/package-plugin.mjs';
 import {runInNewContext} from 'node:vm';
 import {MessageChannel} from 'node:worker_threads';
 import {fileURLToPath} from 'node:url';
@@ -9,7 +9,7 @@ import {openStorage} from '../../services/sync-server/src/storage.mjs';
 import {cloudSyncPlugin} from '../../services/sync-server/src/plugins/cloud-sync.mjs';
 const hash=text=>createHash('sha256').update(text).digest('hex');
 const wait=async(check)=>{const end=Date.now()+5000;while(!check()){if(Date.now()>end)throw Error('Timed out waiting for plugin state');await new Promise(resolve=>setTimeout(resolve,10));}};
-const bundled=await build({entryPoints:[fileURLToPath(new URL('../src/main.mjs',import.meta.url))],bundle:true,format:'iife',write:false,alias:{'@mokidown/sdk':fileURLToPath(new URL('../../sdk/index.mjs',import.meta.url))}});
+const bundled = await packagePlugin(fileURLToPath(new URL('..', import.meta.url)));
 async function fixture(){
  const storage=await openStorage({type:'sqlite',filename:':memory:'});
  const disk=new Map([['a.md','initial a'],['b.md','initial b']]),saved=new Map(),statuses=new Map(),badges=new Map(),registered=new Set(),replies=new Map(),handlers=new Map();
@@ -46,7 +46,7 @@ async function fixture(){
   if(message.type==='command-result'){const pending=replies.get(message.requestId);if(pending){replies.delete(message.requestId);message.error?pending.reject(new Error(message.error)):pending.resolve(message.value);}return;}
   try{ports.port1.postMessage({id:message.id,value:await request(message.method,message.args)});}catch(error){ports.port1.postMessage({id:message.id,error:error.message});}
  });
- runInNewContext(bundled.outputFiles[0].text,{window,parent,crypto:webcrypto,TextEncoder,TextDecoder,AbortController,Blob,Response,CompressionStream,DecompressionStream,atob,btoa,setTimeout,clearTimeout,setInterval,clearInterval,console});
+ runInNewContext(bundled.manifest.assets.script,{window:Object.assign(window,{parent}),parent,structuredClone,crypto:webcrypto,TextEncoder,TextDecoder,AbortController,Blob,Response,CompressionStream,DecompressionStream,atob,btoa,setTimeout,clearTimeout,setInterval,clearInterval,console});
  handlers.get('message')({source:parent,data:{type:'mokidown:extension-port'},ports:[ports.port2]});
  const command=(id,args)=>new Promise((resolve,reject)=>{const requestId=webcrypto.randomUUID();replies.set(requestId,{resolve,reject});ports.port1.postMessage({type:'command',id,args,requestId});});
  await wait(()=>statuses.size===2);
