@@ -21,6 +21,7 @@
   "scripts": {
     "start": "node bin/cli.mjs",
     "smoke": "node server/smoke-test.mjs",
+    "sync:sdk": "node scripts/sync-sdk.mjs",
     "build:plugin": "node scripts/pack.mjs",
     "test:plugin": "node --test client/test/*.test.mjs",
     "build:standalone": "node scripts/build-standalone.mjs",
