@@ -1,8 +1,9 @@
 {
-  "format": "mokidown-extension-v1",
+  "format": "mokidown-extension-v2",
+  "apiVersion": 1,
   "id": "mokidown.incremental-sync",
   "name": "MokiDown 增量同步服务",
-  "version": "1.9.6",
+  "version": "1.10.0",
   "permissions": [
     "workspace.read",
     "workspace.write",
@@ -19,7 +20,7 @@
     "markdown",
     "txt"
   ],
-  "entry": "src/main.mjs",
+  "entry": "src/main.ts",
   "configuration": {
     "help": "本机填写 http://127.0.0.1:端口；局域网填写服务器内网 IP；远程填写代理或自建反代的 HTTPS 地址。三种方式使用相同访问密钥。",
     "fields": [

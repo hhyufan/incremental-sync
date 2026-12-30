@@ -37,7 +37,20 @@ async function fixture() {
       }
       throw new Error(`Unexpected method ${method}`);
     };
-    const create = (transport = rpc) => new IncrementalSync(transport, (value) => report.push(value));
+    const create = (transport = rpc) => new IncrementalSync({
+      context: () => transport('context'),
+      net: { request: (path, options) => transport('net.request', { path, ...options }) },
+      storage: {
+        get: key => transport('storage.get', { key }),
+        set: (key, value) => transport('storage.set', { key, value }),
+      },
+      workspace: {
+        list: path => transport('fs.list', { path }),
+        read: path => transport('fs.read', { path }),
+        write: (path, content, expectedHash) => transport('fs.write', { path, content, expectedHash }),
+        delete: (path, expectedHash) => transport('fs.delete', { path, expectedHash }),
+      },
+    }, (value) => report.push(value));
     return { disk, saved, calls, rpc, create, report };
   }
   return { storage, device };
