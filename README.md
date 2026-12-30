@@ -98,7 +98,7 @@ location / {
 
 ## 开发验证
 
-客户端使用 SDK 2。入口在 `client/src/main.ts`，会话与同步引擎由 `session.mjs` 创建，命令和历史操作由 `commands.ts` 注册。可在 client 下执行 `npm ci`、`npm run check`、`npm run build`，直接使用已发布的 SDK。服务端集成测试使用仓库内的 SDK 快照。升级时设置 `MOKIDOWN_ROOT` 指向 MokiDown 源码目录，执行 `npm run sync:sdk`。使用 `npm run sync:sdk -- --check` 校验快照。
+客户端入口在 `client/src/main.ts`。从根目录运行 `npm ci` 安装工作区依赖。开发服务、集成测试与发行包都从客户端安装的 `@mokidown/sdk` 加载同一构建器。执行 `npm run check:plugin` 检查界面和类型，执行 `npm run dev --workspace client` 开发。升级时在 client 工作区更新 SDK 并提交根目录锁文件。
 
 ```sh
 npm ci
