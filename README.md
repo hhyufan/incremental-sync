@@ -98,7 +98,17 @@ location / {
 
 ## 开发验证
 
-客户端入口在 `client/src/main.ts`。从根目录运行 `npm ci` 安装工作区依赖。开发服务、集成测试与发行包都从客户端安装的 `@mokidown/sdk` 加载同一构建器。执行 `npm run check:plugin` 检查界面和类型，执行 `npm run dev --workspace client` 开发。升级时在 client 工作区更新 SDK 并提交根目录锁文件。
+客户端使用 TypeScript 和 SDK 2.5 的装饰器依赖注入。等价脚手架选项为 `-l ts --di`。工程保留 `experimentalDecorators`，无需安装 Jimple。
+
+| 路径 | 职责 |
+| --- | --- |
+| [client/src/main.ts](client/src/main.ts) | 组装当前激活会话的模块和控制器，命令注册完成后再启动轮询 |
+| [controllers](client/src/controllers) | 处理同步、历史版本、冲突解决与定时任务 |
+| [services](client/src/services) | 为控制器注入同一个工作区会话，卸载时释放引擎 |
+| [domain](client/src/domain) | 编解码、增量拉取、本地扫描和冲突处理 |
+| [views](client/src/views) | 状态栏图标、文件徽章、时间和大小格式化 |
+
+从根目录运行 `npm ci` 安装工作区依赖。开发服务、集成测试与发行包都从客户端安装的 `@mokidown/sdk` 加载同一构建器。执行 `npm run check:plugin` 检查 SDK 界面与 TypeScript 类型，执行 `npm run dev --workspace client` 开发。升级时在 client 工作区更新 SDK 并提交根目录锁文件。
 
 ```sh
 npm ci
