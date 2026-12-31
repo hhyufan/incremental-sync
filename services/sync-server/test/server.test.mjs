@@ -121,3 +121,17 @@ test('appends immutable history including compressed snapshots and tombstones',a
  assert.equal((await request('/sync/file/history/versions/99')).status,404);
  await request('/sync/file/history','DELETE',{baseRev:2,mutationId:randomUUID()});assert.deepEqual((await request('/sync/file/history/versions')).data.versions.map(doc=>doc.rev),[3,2,1]);assert.equal((await request('/sync/file/history/versions/1')).data.content,'first');
 });
+
+test('同一 ID 改名保留旧文件名和版本，目标已占用时不改变任一历史', async () => {
+  await request('/sync/file/a', 'PUT', snapshot('first'));
+  const next = { ...snapshot('second', 1), fileName: 'notes/new.txt' };
+  assert.equal((await request('/sync/file/a', 'PUT', next)).data.rev, 2);
+  assert.equal((await request('/sync/file/a/versions/1')).data.fileName, 'notes/test.md');
+  assert.equal((await request('/sync/file/a/versions/2')).data.fileName, 'notes/new.txt');
+  await request('/sync/file/b', 'PUT', snapshot('other'));
+  const conflict = await request('/sync/file/a', 'PUT', snapshot('third', 2));
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.data.code, 'PATH_CONFLICT');
+  assert.equal((await request('/sync/file/a')).data.rev, 2);
+  assert.equal((await request('/sync/file/b')).data.content, 'other');
+});

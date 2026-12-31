@@ -95,8 +95,8 @@ export const cloudSyncPlugin = {
       const current = state.files[fileId];
       if (binding && (!current || current.deleted)) throw new ApiError(404, 'FILE_NOT_FOUND', 'Document not found');
       if (!binding && (current?.rev || 0) !== body.baseRev) throw new ApiError(409, 'REV_CONFLICT', 'Document changed on another device', { current: current || null });
-      if (!binding && method === 'PUT' && !current && body.fileName) {
-        const occupied = Object.values(state.files).find(doc => !doc.deleted && doc.fileName === body.fileName);
+      if (!binding && method === 'PUT' && body.fileName && (!current || current.deleted || current.fileName !== body.fileName)) {
+        const occupied = Object.values(state.files).find(doc => doc.fileId !== fileId && !doc.deleted && doc.fileName === body.fileName);
         if (occupied) throw new ApiError(409, 'PATH_CONFLICT', 'Document path already exists on another device', { current: occupied });
       }
       let doc;
