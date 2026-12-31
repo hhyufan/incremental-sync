@@ -8,13 +8,22 @@ async function fixture() {
   const storage = await openStorage({ type: 'sqlite', filename: ':memory:' });
   function device(workspaceId, initial = {}) {
     const disk = new Map(Object.entries(initial)); const saved = new Map(); const calls = [];
-    const report = [];
+    const report = [], moves = [];
     const rpc = async (method, args = {}) => {
       calls.push({ rpc: method, ...structuredClone(args) });
-      if (method === 'context') return { endpoint: 'https://self.test', workspace: true, workspaceId };
+      if (method === 'context') return { endpoint: 'https://self.test', workspace: true, workspaceId, capabilities: ['workspace.moves'] };
       if (method === 'storage.get') return structuredClone(saved.get(args.key));
       if (method === 'storage.set') { saved.set(args.key, structuredClone(args.value)); return true; }
       if (method === 'fs.read') { const content = disk.get(args.path) ?? null; return { content, checksum: content === null ? null : await sha256(content) }; }
+      if (method === 'fs.moves') return structuredClone(moves);
+      if (method === 'fs.move') {
+        assert.ok(!disk.has(args.destination));
+        assert.equal(await sha256(disk.get(args.path)), args.expectedHash);
+        disk.set(args.destination, disk.get(args.path));
+        disk.delete(args.path);
+        moves.push({id: String(moves.length + 1), from: args.path, to: args.destination});
+        return true;
+      }
       if (method === 'fs.list') {
         const prefix = args.path ? `${args.path}/` : ''; const entries = new Map();
         for (const path of disk.keys()) if (path.startsWith(prefix)) {
@@ -38,6 +47,7 @@ async function fixture() {
       throw new Error(`Unexpected method ${method}`);
     };
     const create = (transport = rpc) => new IncrementalSync({
+      rpc: transport,
       context: () => transport('context'),
       net: { request: (path, options) => transport('net.request', { path, ...options }) },
       storage: {
@@ -51,7 +61,7 @@ async function fixture() {
         delete: (path, expectedHash) => transport('fs.delete', { path, expectedHash }),
       },
     }, (value) => report.push(value));
-    return { disk, saved, calls, rpc, create, report };
+    return { disk, saved, calls, rpc, create, report, moves };
   }
   return { storage, device };
 }
@@ -244,5 +254,128 @@ test('取消扫描不会覆盖待提交记录，下个周期可以继续同步',
     await engine.cycle();
     assert.equal(device.calls.filter(call => call.method === 'PUT').length, 1);
     assert.equal(engine.lastError, null);
+  } finally { await f.storage.close(); }
+});
+
+test('连续改名并改写后沿用同一云端 ID，另一台设备按原摘要移动并保留每版文件名', async () => {
+  const f = await fixture();
+  try {
+    const a = f.device('a', { 'before.md': 'first' });
+    const b = f.device('b');
+    const other = b.create();
+    await a.create().cycle();
+    await other.cycle();
+    const [id] = Object.keys(other.state.files);
+    a.disk.delete('before.md');
+    a.disk.set('notes/final.txt', 'rewritten');
+    a.moves.push({ id: '1', from: 'before.md', to: 'next.md' },
+      { id: '2', from: 'next.md', to: 'notes/final.txt' });
+    const sync = a.create();
+    await sync.cycle();
+    await other.cycle();
+    await other.cycle();
+    await sync.cycle();
+    assert.equal(sync.lastError, null);
+    assert.equal(other.lastError, null);
+    const state = await f.storage.get('sync:default');
+    assert.deepEqual(Object.keys(state.files), [id]);
+    assert.equal(state.seq, 2);
+    assert.equal(state.history[id][1].fileName, 'before.md');
+    assert.equal(state.history[id][2].fileName, 'notes/final.txt');
+    assert.equal(state.history[id][1].content, 'first');
+    assert.equal(other.state.files[id].path, 'notes/final.txt');
+    assert.deepEqual([...b.disk], [['notes/final.txt', 'rewritten']]);
+    assert.equal(b.calls.filter((c) => c.rpc === 'fs.move').length, 1);
+    assert.equal(a.calls.filter((c) => c.method === 'DELETE').length, 0);
+  } finally { await f.storage.close(); }
+});
+
+test('外部唯一同内容改名保留历史，复制文件另建 ID，不合并同内容候选', async () => {
+  const f = await fixture();
+  try {
+    const a = f.device('a', { 'a.md': 'one', 'c.md': 'same', 'd.md': 'same' });
+    const sync = a.create();
+    await sync.cycle();
+    const original = Object.entries(sync.state.files).find(([, file]) => file.path === 'a.md')[0];
+    a.disk.delete('a.md');
+    a.disk.set('b.txt', 'one');
+    await sync.cycle();
+    assert.equal(sync.state.files[original].path, 'b.txt');
+    assert.equal(sync.state.files[original].rev, 2);
+    a.disk.set('copy.txt', 'one');
+    a.disk.delete('c.md');
+    a.disk.set('e.md', 'same');
+    await sync.cycle();
+    const state = await f.storage.get('sync:default');
+    assert.equal(state.files[original].fileName, 'b.txt');
+    assert.equal(Object.values(state.files).find((doc) => doc.fileName === 'copy.txt').rev, 1);
+    assert.equal(Object.values(state.files).find((doc) => doc.fileName === 'e.md').rev, 1);
+  } finally { await f.storage.close(); }
+});
+
+for (const occupied of [true, false]) {
+  test(occupied ? '远端改名目标被占用时保留双方' : '远端改名不能覆盖另一台设备的本地编辑', async () => {
+    const f = await fixture();
+    try {
+      const a = f.device('a', { 'a.md': 'base' });
+      const b = f.device('b');
+      const ea = a.create(), eb = b.create();
+      await ea.cycle();
+      await eb.cycle();
+      const [id] = Object.keys(eb.state.files);
+      a.disk.delete('a.md');
+      a.disk.set('b.md', 'base');
+      await ea.cycle();
+      b.disk.set(occupied ? 'b.md' : 'a.md', 'local');
+      const before = [...b.disk];
+      await eb.cycle();
+      assert.deepEqual([...b.disk], before);
+      assert.equal(eb.state.conflicts[id].targetPath, 'b.md');
+      assert.equal((await f.storage.get('sync:default')).seq, 2);
+      assert.ok(!b.calls.some((c) => c.rpc === 'fs.move'));
+    } finally { await f.storage.close(); }
+  });
+}
+
+test('接收移动时进程中断，重启后继续采用同一云端版本', async () => {
+  const f = await fixture();
+  try {
+    const a = f.device('a', { 'a.md': 'base' }), b = f.device('b');
+    const ea = a.create();
+    await ea.cycle();
+    await b.create().cycle();
+    a.disk.delete('a.md');
+    a.disk.set('b.md', 'base');
+    await ea.cycle();
+    const interrupted = b.create(async (method, args) => {
+      const result = await b.rpc(method, args);
+      if (method === 'fs.move') throw new Error('restart');
+      return result;
+    });
+    await interrupted.cycle();
+    assert.equal(interrupted.lastError, 'restart');
+    const retry = b.create();
+    await retry.cycle();
+    assert.equal(retry.lastError, null);
+    assert.deepEqual(retry.state.conflicts, {});
+    assert.equal((await f.storage.get('sync:default')).seq, 2);
+    assert.deepEqual([...b.disk], [['b.md', 'base']]);
+  } finally { await f.storage.close(); }
+});
+
+test('外部程序在同一路径覆盖正文时保留上一次同步的版本', async () => {
+  const f = await fixture();
+  try {
+    const a = f.device('a', { 'record.md': 'before' });
+    const engine = a.create();
+    await engine.cycle();
+    const [id] = Object.keys(engine.state.files);
+    a.disk.set('record.md', 'after');
+    await engine.cycle();
+    const state = await f.storage.get('sync:default');
+    assert.deepEqual(Object.keys(state.files), [id]);
+    assert.equal(state.history[id][1].content, 'before');
+    assert.equal(state.files[id].rev, 2);
+    assert.equal(state.files[id].content, 'after');
   } finally { await f.storage.close(); }
 });
