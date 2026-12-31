@@ -90,6 +90,7 @@ test('版本命令和同步引擎共享历史快照，离线时只返回校验�
     await f.command('sync.remote', {path:'/notes/a.md'});
     const panel = f.historyPanels.at(-1);
     assert.equal(panel.path, '/notes/a.md');
+    assert.equal(panel.items[0].originalName, 'a.md');
     assert.deepEqual(panel.items.map(item => item.content), ['initial a']);
     const fileId = panel.items[0].id.split(':')[0];
     const key = 'history.' + fileId.replace(/[^a-zA-Z0-9_-]/g, '_');
