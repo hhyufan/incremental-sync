@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IncrementalSync, sha256, validPath, decodeDocument } from '../src/engine.mjs';
+import { IncrementalSync, sha256, validPath, decodeDocument } from '../src/domain/engine.mjs';
 import { cloudSyncPlugin } from '../../services/sync-server/src/plugins/cloud-sync.mjs';
 import { openStorage } from '../../services/sync-server/src/storage.mjs';
 
