@@ -14,6 +14,7 @@ async function fixture(){
  const storage=await openStorage({type:'sqlite',filename:':memory:'});
  const disk=new Map([['a.md','initial a'],['b.md','initial b']]),saved=new Map(),statuses=new Map(),badges=new Map(),registered=new Set(),replies=new Map(),handlers=new Map();
  let networkFailure=false;
+ const historyPanels=[];
  let documents=[{id:'a',path:'/notes/a.md',name:'a.md',relativePath:'a.md',active:true},{id:'b',path:'/notes/b.md',name:'b.md',relativePath:'b.md',active:false}],comparison;
  const parent={postMessage(){}};const window={addEventListener:(name,callback)=>handlers.set(name,callback),removeEventListener:name=>handlers.delete(name)};
  const ports=new MessageChannel();
@@ -21,6 +22,7 @@ async function fixture(){
   if(method==='context')return {endpoint:'http://fixture',workspace:true,workspaceId:'workspace'};
   if(method==='command.register'){registered.add(args.id);return true;}
   if(method==='editor.listDocuments')return documents;
+  if(method==='editor.showVersions'){historyPanels.push(args);return true;}
   if(method==='editor.showDiff'){comparison=args;return true;}
   if(method==='editor.reloadDocument')return true;
   if(method==='storage.get')return saved.get(args.key);
@@ -50,7 +52,7 @@ async function fixture(){
  handlers.get('message')({source:parent,data:{type:'mokidown:extension-port'},ports:[ports.port2]});
  const command=(id,args)=>new Promise((resolve,reject)=>{const requestId=webcrypto.randomUUID();replies.set(requestId,{resolve,reject});ports.port1.postMessage({type:'command',id,args,requestId});});
  await wait(()=>statuses.size===2);
- return {disk,statuses,badges,storage,request,command,setNetworkFailure(value){networkFailure=value;},get comparison(){return comparison;},setDocuments(next){documents=next;ports.port1.postMessage({type:'event',name:'documentsChanged',payload:next});},close:async()=>{handlers.get('pagehide')?.();ports.port1.close();await storage.close();}};
+ return {disk,statuses,badges,storage,request,command,historyPanels,setNetworkFailure(value){networkFailure=value;},get comparison(){return comparison;},setDocuments(next){documents=next;ports.port1.postMessage({type:'event',name:'documentsChanged',payload:next});},close:async()=>{handlers.get('pagehide')?.();ports.port1.close();await storage.close();}};
 }
 for(const choice of ['local','remote','merged'])test(`document-scoped UI ${choice} action acknowledges real database completion`,async()=>{
  const f=await fixture();try{
@@ -79,4 +81,24 @@ test('failed sync replaces stale green badges and restores them only after retry
   f.setNetworkFailure(false);await f.command('sync.now');await wait(()=>[...f.statuses.values()].every(item=>item.text==='已同步'));
   assert.equal(f.badges.has('cloud-error'),false);assert.equal(f.badges.get('cloud-ok').paths.length,2);
  }finally{await f.close();}
+});
+
+test('版本命令和同步引擎共享历史快照，离线时只返回校验通过的版本', async () => {
+  const f = await fixture();
+  try {
+    f.setNetworkFailure(true);
+    await f.command('sync.remote', {path:'/notes/a.md'});
+    const panel = f.historyPanels.at(-1);
+    assert.equal(panel.path, '/notes/a.md');
+    assert.deepEqual(panel.items.map(item => item.content), ['initial a']);
+    const fileId = panel.items[0].id.split(':')[0];
+    const key = 'history.' + fileId.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const snapshots = await f.request('storage.get', { key });
+    snapshots[0].content = 'invalid';
+    await f.request('storage.set', { key, value: snapshots });
+    await f.command('sync.remote', {path:'/notes/a.md'});
+    assert.equal(f.historyPanels.at(-1).items.length, 0);
+  } finally {
+    await f.close();
+  }
 });

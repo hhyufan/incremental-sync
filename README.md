@@ -72,7 +72,7 @@ location / {
 
 设置 `MOKIDOWN_SYNC_HOME` 可运行独立实例；同一实例执行 start / stop / status 时必须使用同一个目录。`DATA_DIR` 可单独指定数据库目录。`--token` 或 `SYNC_TOKEN` 可指定并保存访问密钥。
 
-升级前先停止旧服务。旧的前台版本需要在原终端按 Ctrl+C，旧 Docker 用 `docker compose down`；新管理命令只停止自己管理的实例。替换单文件包或更新仓库后重新启动，不要删除数据目录。旧 `documents.json` 保留并备份，首次启动导入 SQLite，已存在的有效历史也会补入；已被旧服务覆盖、没有留存的历史无法重建。插件与服务端均建议升级到 1.12.0。
+升级前先停止旧服务。旧的前台版本需要在原终端按 Ctrl+C，旧 Docker 用 `docker compose down`；新管理命令只停止自己管理的实例。替换单文件包或更新仓库后重新启动，不要删除数据目录。旧 `documents.json` 保留并备份，首次启动导入 SQLite，已存在的有效历史也会补入；已被旧服务覆盖、没有留存的历史无法重建。插件建议升级到 1.12.1，服务端使用 1.12.0 或更高版本。
 
 ## 冲突、失败与历史
 
@@ -108,13 +108,13 @@ location / {
 
 ## 开发验证
 
-客户端的引擎、协议、会话、控制器和展示工具全部使用严格模式 TypeScript，依赖注入使用 SDK 2.5 的装饰器。等价脚手架选项为 `-l ts --di`。工程保留 `experimentalDecorators`，无需安装 Jimple。
+客户端的引擎、协议、会话、控制器和展示工具全部使用严格模式 TypeScript，依赖注入使用 SDK 2.5 的装饰器。等价脚手架选项为 `-l ts --di`。工程保留 `experimentalDecorators`。客户端 1.12.1 将历史列表与指定版本的读取集中到 `HistoryService`，继续兼容 1.12.0 服务端。
 
 | 路径 | 职责 |
 | --- | --- |
-| [client/src/main.ts](client/src/main.ts) | 组装当前激活会话的模块和控制器，命令注册完成后再启动轮询 |
+| [client/src/index.ts](client/src/index.ts) | 组装当前激活会话的模块和控制器，命令注册完成后再启动轮询 |
 | [controllers](client/src/controllers) | 处理同步、历史版本、冲突解决与定时任务 |
-| [services](client/src/services) | 为控制器注入同一个工作区会话，卸载时释放引擎 |
+| [services](client/src/services) | 通过 `SyncService` 注入当前工作区会话，`HistoryService` 负责版本读取和缓存，卸载时释放引擎 |
 | [domain](client/src/domain) | 编解码、增量拉取、本地扫描和冲突处理 |
 | [views](client/src/views) | 状态栏图标、文件徽章、时间和大小格式化 |
 
