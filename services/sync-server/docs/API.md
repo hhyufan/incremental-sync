@@ -1,6 +1,8 @@
 # API 对接协议 v3
 
-基础地址示例 `https://sync.example.com/mokidown`。以下路径拼接到基础地址；所有业务请求携带 `Authorization: Bearer <部署密钥>`，写请求使用 `Content-Type: application/json`。无需 Cookie、账号或刷新令牌。`/auth/*` 不存在。
+基础地址示例 `https://sync.example.com/mokidown`。以下路径拼接到基础地址；远程业务请求携带 `Authorization: Bearer <部署密钥>`，写请求使用 `Content-Type: application/json`。无需 Cookie、账号或刷新令牌。`/auth/*` 不存在。
+
+单命名空间服务支持桌面端本机自动连接。由宿主根据本机端口读取临时凭据并附加 `X-MokiDown-Local`，成功时 `/capabilities` 返回 `authentication: "local-session"`。普通 HTTP 客户端继续使用部署密钥。代理会丢弃本机凭据，独立验证请求并使用部署密钥访问固定上游。
 
 ## 能力发现
 

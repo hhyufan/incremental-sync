@@ -4,13 +4,17 @@
 
 默认启用 `cloud-sync`，也可配置 `plugins: []` 关闭路由。插件宿主负责鉴权、配置、请求限制和数据库；插件只实现业务 API。数据存入用户自己的数据库。
 
+## 桌面端本机自动连接
+
+使用同一系统用户启动单命名空间服务后，在增量同步插件中输入端口（默认 `8787`）。若配置了 `basePath`，请填写完整本机地址（如 `http://localhost:8787/api`）。仅回环连接可以使用本机临时凭据。多命名空间、容器隔离用户主目录或通过代理访问时，使用对应的部署密钥。设置 `localAccess: false` 可关闭本机凭据登记。
+
 ## Linux 快速部署（推荐 Docker）
 
-需要 Docker Engine 和 Docker Compose 插件。下载 GitHub Release 中的 `mokidown-plugin-server-1.8.0.tar.gz`，解压后执行：
+需要 Docker Engine 和 Docker Compose 插件。下载 GitHub Release 中的 `mokidown-plugin-server-1.12.0.tar.gz`，解压后执行：
 
 ```sh
 mkdir -p mokidown-sync
-tar -xzf mokidown-plugin-server-1.8.0.tar.gz -C mokidown-sync
+tar -xzf mokidown-plugin-server-1.12.0.tar.gz -C mokidown-sync
 cd mokidown-sync
 sh deploy.sh
 ```

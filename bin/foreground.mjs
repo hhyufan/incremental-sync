@@ -102,7 +102,7 @@ async function ensureCloudflared() {
 
 function start(processPath, label, env) {
   const childArgs = typeof MOKIDOWN_STANDALONE !== 'undefined' && MOKIDOWN_STANDALONE ? [fileURLToPath(import.meta.url), '__' + label] : [processPath];
-  const child = spawn(process.execPath, childArgs, { env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, childArgs, { env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
   child.stdout.on('data', (data) => process.stdout.write(`[${label}] ${data}`));
   child.stderr.on('data', (data) => process.stderr.write(`[${label}] ${data}`));
   child.on('error', error => { console.error(`[${label}] ${error.message}`); void shutdown(1); });
@@ -121,7 +121,9 @@ const shutdown = async (code = 0) => {
     if (child.exitCode !== null || child.signalCode) return resolve();
     const timeout = setTimeout(() => { child.kill('SIGKILL'); resolve(); }, 4000);
     child.once('exit', () => { clearTimeout(timeout); resolve(); });
-    child.kill();
+    // Windows 强制结束进程不会触发清理钩子，先让服务主动关闭监听。
+    if (child.connected) child.send('mokidown-stop', error => { if (error) child.kill(); });
+    else child.kill();
   })));
   process.exit(code);
 };
@@ -186,7 +188,8 @@ async function main() {
   if (!process.listenerCount('mokidown-ready')) process.stdout.write(`  Token    : ${token}\n`);
   process.stdout.write(`\nFill these in Settings → Plugins → Incremental Sync:\n`);
   process.stdout.write(`  endpoint  = ${endpoint}\n`);
-  process.stdout.write(`  credential= (see ${TOKEN_FILE})\n`);
+  process.stdout.write(`  local     = ${PORT} or ${PROXY_PORT} (automatic, no key entry)\n`);
+  process.stdout.write(`  remote    = use the credential in ${TOKEN_FILE}\n`);
   process.stdout.write(`${line}\nCtrl+C to stop.\n`);
 
 

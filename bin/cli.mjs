@@ -30,7 +30,7 @@ async function control(state, action = 'status') {
 function describe(status) {
   console.log(`MokiDown sync: ${status.phase} (PID ${status.pid})`);
   if (status.endpoint) console.log(`Endpoint: ${status.endpoint}`);
-  if (status.localEndpoint) console.log(`Local: ${status.localEndpoint}`);
+  if (status.localEndpoint) console.log(`Local: ${status.localEndpoint} (enter port ${status.port} or ${status.proxyPort} in MokiDown, no key needed)`);
   console.log(`Log: ${logPath}`);
 }
 async function worker() {
@@ -91,7 +91,7 @@ async function main() {
     if (status?.phase === 'running') {
       describe(status);
       const token = readFileSync(path.join(home, 'token'), 'utf8').trim();
-      console.log(`Credential: ${token}\nUse mokidown-sync stop to shut down.`);
+      console.log(`Remote credential: ${token}\nUse mokidown-sync stop to shut down.`);
       return;
     }
     if (child.exitCode !== null && child.exitCode !== undefined) throw new Error(`Service failed to start; inspect ${logPath}`);
