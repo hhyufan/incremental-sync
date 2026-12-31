@@ -5,7 +5,7 @@ var __esm = (fn, res) => function __init() {
   return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
 };
 
-// ../incremental-sync/bin/foreground.mjs
+// bin/foreground.mjs
 var foreground_exports = {};
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
@@ -85,7 +85,7 @@ async function ensureCloudflared() {
 }
 function start(processPath, label, env) {
   const childArgs = true ? [fileURLToPath(import.meta.url), "__" + label] : [processPath];
-  const child = spawn(process.execPath, childArgs, { env: { ...process.env, ...env }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, childArgs, { env: { ...process.env, ...env }, windowsHide: true, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   child.stdout.on("data", (data) => process.stdout.write(`[${label}] ${data}`));
   child.stderr.on("data", (data) => process.stderr.write(`[${label}] ${data}`));
   child.on("error", (error) => {
@@ -175,7 +175,9 @@ Fill these in Settings \u2192 Plugins \u2192 Incremental Sync:
 `);
   process.stdout.write(`  endpoint  = ${endpoint}
 `);
-  process.stdout.write(`  credential= (see ${TOKEN_FILE})
+  process.stdout.write(`  local     = ${PORT} or ${PROXY_PORT} (automatic, no key entry)
+`);
+  process.stdout.write(`  remote    = use the credential in ${TOKEN_FILE}
 `);
   process.stdout.write(`${line}
 Ctrl+C to stop.
@@ -183,7 +185,7 @@ Ctrl+C to stop.
 }
 var args, flag, has, PORT, PROXY_PORT, USE_TUNNEL, HOME, TOKEN_FILE, DATA_DIR, TOOLS_DIR, children, stopping, shutdown;
 var init_foreground = __esm({
-  "../incremental-sync/bin/foreground.mjs"() {
+  "bin/foreground.mjs"() {
     args = process.argv.slice(2);
     flag = (name, fallback) => {
       const index = args.indexOf(name);
@@ -214,7 +216,10 @@ var init_foreground = __esm({
           clearTimeout(timeout);
           resolve2();
         });
-        child.kill();
+        if (child.connected) child.send("mokidown-stop", (error) => {
+          if (error) child.kill();
+        });
+        else child.kill();
       })));
       process.exit(code);
     };
@@ -229,13 +234,13 @@ Failed to start: ${error.message}`);
   }
 });
 
-// ../incremental-sync/server/runtime/errors.mjs
+// server/runtime/errors.mjs
 function requireValue(condition, message) {
   if (!condition) throw new ApiError(400, "INVALID_REQUEST", message);
 }
 var ApiError;
 var init_errors = __esm({
-  "../incremental-sync/server/runtime/errors.mjs"() {
+  "server/runtime/errors.mjs"() {
     ApiError = class extends Error {
       constructor(status, code, message, details = {}) {
         super(message);
@@ -245,7 +250,63 @@ var init_errors = __esm({
   }
 });
 
-// ../incremental-sync/server/runtime/plugins/cloud-sync.mjs
+// server/runtime/local-access.mjs
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+function loopback(address = "") {
+  return address === "::1" || /^(?:::ffff:)?127\./.test(address);
+}
+function registerLocalAccess(server3, enabled) {
+  if (!enabled) return () => false;
+  const secret = randomBytes(32).toString("hex");
+  const directory2 = join(homedir(), ".mokidown", "services", "mokidown.incremental-sync");
+  let file;
+  function cleanup() {
+    process.off("exit", cleanup);
+    if (!file) return;
+    try {
+      if (readFileSync2(file, "utf8") === secret) unlinkSync(file);
+    } catch {
+    }
+    file = void 0;
+  }
+  server3.once("listening", () => {
+    const address = server3.address();
+    if (!address || typeof address === "string") return;
+    if (!loopback(address.address) && !["0.0.0.0", "::"].includes(address.address)) return;
+    const destination = join(directory2, `${address.port}.key`);
+    const temporary = `${destination}.${process.pid}.${randomBytes(8).toString("hex")}`;
+    try {
+      mkdirSync2(directory2, { recursive: true, mode: 448 });
+      writeFileSync2(temporary, secret, { flag: "wx", mode: 384 });
+      renameSync(temporary, destination);
+      file = destination;
+      server3.once("close", cleanup);
+      process.once("exit", cleanup);
+    } catch {
+      try {
+        unlinkSync(temporary);
+      } catch {
+      }
+      console.warn(`Cannot register local port ${address.port}. Manual authentication is still available.`);
+    }
+  });
+  return function isLocalRequest2(req) {
+    const token2 = req.headers["x-mokidown-local"];
+    if (!file || typeof token2 !== "string" || !/^[a-f0-9]{64}$/.test(token2)) return false;
+    if (!loopback(req.socket.remoteAddress) || !loopback(req.socket.localAddress)) return false;
+    if (req.headers.authorization || req.headers.origin || Object.keys(req.headers).some((name) => /^(forwarded$|x-forwarded-|cf-|x-real-ip$)/.test(name))) return false;
+    return timingSafeEqual(Buffer.from(secret), Buffer.from(token2));
+  };
+}
+var init_local_access = __esm({
+  "server/runtime/local-access.mjs"() {
+  }
+});
+
+// server/runtime/plugins/cloud-sync.mjs
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 function validateBody(body) {
@@ -265,7 +326,7 @@ function validateBody(body) {
 }
 var empty, hash, safeId, metadata, cloudSyncPlugin;
 var init_cloud_sync = __esm({
-  "../incremental-sync/server/runtime/plugins/cloud-sync.mjs"() {
+  "server/runtime/plugins/cloud-sync.mjs"() {
     init_errors();
     empty = () => ({ seq: 0, files: {}, receipts: {}, config: { protocolVersion: 3, updatedAt: 0 } });
     hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -375,17 +436,19 @@ var init_cloud_sync = __esm({
                 fileName: body.fileName || fileId,
                 encoding: body.encoding || "UTF-8",
                 lineEnding: body.lineEnding || "LF",
-                originalPath: body.originalPath || ""
+                originalPath: body.originalPath || "",
+                ...Number.isSafeInteger(body.restoredFrom) && body.restoredFrom >= 0 ? { restoredFrom: body.restoredFrom } : {}
               } : { name: current?.name || fileId },
               deviceBindings: { ...current?.deviceBindings }
             };
             if (body.deviceId && safeId(body.deviceId) && body.devicePath) doc.deviceBindings[body.deviceId] = body.devicePath;
           }
-          // Always keep revision history, even for bound devices.
-          state.history ||= {};
-          const history = state.history[fileId] ||= {};
-          if (current) history[current.rev] ||= current;
-          history[doc.rev] = doc;
+          if (!binding) {
+            state.history ||= {};
+            const history = state.history[fileId] ||= {};
+            if (current) history[current.rev] ||= current;
+            history[doc.rev] = doc;
+          }
           state.files[fileId] = doc;
           const result = metadata(doc);
           state.receipts[body.mutationId] = { fingerprint, result };
@@ -396,9 +459,9 @@ var init_cloud_sync = __esm({
   }
 });
 
-// ../incremental-sync/server/runtime/server.mjs
+// server/runtime/server.mjs
 import { createServer as createServer2 } from "node:http";
-import { createHash as createHash2, timingSafeEqual, randomUUID } from "node:crypto";
+import { createHash as createHash2, timingSafeEqual as timingSafeEqual2, randomUUID } from "node:crypto";
 async function readBody(req) {
   const chunks = [];
   let size = 0;
@@ -464,7 +527,8 @@ function createPluginServer(config, storage2, availablePlugins = [cloudSyncPlugi
       if (path3 === "/healthz" && req.method === "GET") return send(200, { status: "ok" });
       const token2 = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1] || "";
       const tokenHash = digest(token2);
-      const entry = keys.find((candidate) => timingSafeEqual(candidate.digest, tokenHash));
+      const local = isLocalRequest2(req);
+      const entry = local ? keys[0] : keys.find((candidate) => timingSafeEqual2(candidate.digest, tokenHash));
       if (!entry) throw new ApiError(401, "ACCESS_KEY_REQUIRED", "Provide a valid service access key");
       if (path3 === "/readyz" && req.method === "GET") {
         await storage2.get(`sync:${entry.namespace}`);
@@ -475,7 +539,7 @@ function createPluginServer(config, storage2, availablePlugins = [cloudSyncPlugi
         version: 1,
         instanceId: config.instanceId,
         namespace: entry.namespace,
-        authentication: "access-key",
+        authentication: local ? "local-session" : "access-key",
         registration: false,
         plugins: plugins.map(({ id, version, protocolVersion }) => ({ id, version, protocolVersion })),
         limits: { requestBytes: MAX_BODY, decodedBytes: 32 * 1024 * 1024, stateBytes: storage2.maxBytes }
@@ -497,20 +561,25 @@ function createPluginServer(config, storage2, availablePlugins = [cloudSyncPlugi
       });
     }
   });
+  const isLocalRequest2 = registerLocalAccess(
+    server3,
+    config.localAccess !== false && new Set(keys.map((entry) => entry.namespace)).size === 1
+  );
   server3.keepAliveTimeout = 5e3;
   return server3;
 }
 var digest, MAX_BODY;
 var init_server = __esm({
-  "../incremental-sync/server/runtime/server.mjs"() {
+  "server/runtime/server.mjs"() {
     init_errors();
+    init_local_access();
     init_cloud_sync();
     digest = (text) => createHash2("sha256").update(text).digest();
     MAX_BODY = 3.5 * 1024 * 1024;
   }
 });
 
-// ../incremental-sync/server/runtime/storage.mjs
+// server/runtime/storage.mjs
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 async function openStorage(config) {
@@ -626,7 +695,7 @@ async function openStorage(config) {
 }
 var StateStore;
 var init_storage = __esm({
-  "../incremental-sync/server/runtime/storage.mjs"() {
+  "server/runtime/storage.mjs"() {
     init_errors();
     StateStore = class {
       constructor(adapter, maxBytes) {
@@ -656,9 +725,9 @@ var init_storage = __esm({
   }
 });
 
-// ../incremental-sync/server/runtime/legacy.mjs
+// server/runtime/legacy.mjs
 import { readFile, copyFile, mkdir as mkdir2 } from "node:fs/promises";
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 import { createHash as createHash3 } from "node:crypto";
 import { gunzipSync as gunzipSync2 } from "node:zlib";
 function migrateLegacyState(legacy) {
@@ -690,12 +759,12 @@ function migrateLegacyState(legacy) {
 }
 async function openLegacyStorage(directory2) {
   await mkdir2(directory2, { recursive: true });
-  const storage2 = await openStorage({ type: "sqlite", filename: join(directory2, "sync-v3.sqlite") });
+  const storage2 = await openStorage({ type: "sqlite", filename: join2(directory2, "sync-v3.sqlite") });
   try {
     if (!await storage2.get("sync:default")) {
       let legacy;
       try {
-        legacy = JSON.parse(await readFile(join(directory2, "documents.json"), "utf8"));
+        legacy = JSON.parse(await readFile(join2(directory2, "documents.json"), "utf8"));
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
       }
@@ -704,7 +773,7 @@ async function openLegacyStorage(directory2) {
     }
     let raw;
     try {
-      raw = await readFile(join(directory2, "documents.json"), "utf8");
+      raw = await readFile(join2(directory2, "documents.json"), "utf8");
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
@@ -712,7 +781,7 @@ async function openLegacyStorage(directory2) {
     const importedHash = raw ? hash2(raw) : "none";
     if (existing.legacyImportedHash !== importedHash) {
       const imported = raw ? migrateLegacyState(JSON.parse(raw)) : { files: {}, history: {}, receipts: {}, seq: 0 };
-      if (raw) await copyFile(join(directory2, "documents.json"), join(directory2, `documents.pre-v3-${Date.now()}.json`));
+      if (raw) await copyFile(join2(directory2, "documents.json"), join2(directory2, `documents.pre-v3-${Date.now()}.json`));
       const timestamp = (value) => typeof value === "number" ? value : Date.parse(value) || 0;
       await storage2.mutate("sync:default", {}, (state) => {
         state.history ||= {};
@@ -744,27 +813,30 @@ async function openLegacyStorage(directory2) {
 }
 var hash2;
 var init_legacy = __esm({
-  "../incremental-sync/server/runtime/legacy.mjs"() {
+  "server/runtime/legacy.mjs"() {
     init_storage();
     hash2 = (value) => createHash3("sha256").update(value).digest("hex");
   }
 });
 
-// ../incremental-sync/server/index.mjs
+// server/index.mjs
 var server_exports = {};
-import { join as join2 } from "node:path";
-import { homedir } from "node:os";
-import { readFileSync as readFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+import { homedir as homedir2 } from "node:os";
+import { readFileSync as readFileSync3 } from "node:fs";
 var directory, token, storage, server;
 var init_server2 = __esm({
-  async "../incremental-sync/server/index.mjs"() {
+  async "server/index.mjs"() {
     init_server();
     init_legacy();
-    directory = process.env.DATA_DIR || join2(homedir(), ".mokidown-sync/data");
-    token = process.env.SYNC_TOKEN || readFileSync2(join2(homedir(), ".mokidown-sync/token"), "utf8").trim();
+    directory = process.env.DATA_DIR || join3(homedir2(), ".mokidown-sync/data");
+    token = process.env.SYNC_TOKEN || readFileSync3(join3(homedir2(), ".mokidown-sync/token"), "utf8").trim();
     storage = await openLegacyStorage(directory);
     server = createPluginServer({ plugins: ["cloud-sync"], accessKeys: [{ key: token, namespace: "default" }], instanceId: "mokidown-sync-local", basePath: "", corsOrigins: ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"] }, storage);
     server.listen(Number(process.env.PORT || 4319), process.env.HOST || "127.0.0.1", () => console.log("Protocol v3 sync server ready"));
+    process.on("message", (message) => {
+      if (message === "mokidown-stop") process.emit("SIGTERM");
+    });
     for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.close(async () => {
       await storage.close();
       process.exit(0);
@@ -772,7 +844,7 @@ var init_server2 = __esm({
   }
 });
 
-// ../incremental-sync/server/proxy.mjs
+// server/proxy.mjs
 var proxy_exports = {};
 import http from "node:http";
 function takeToken(client) {
@@ -792,13 +864,14 @@ function takeToken(client) {
 function allowedPath(pathname) {
   return ALLOW_PATHS.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
 }
-var TARGET, PORT2, TOKEN, RATE_LIMIT, RATE_WINDOW, ALLOW_PATHS, upstream, buckets, server2;
+var TARGET, PORT2, TOKEN, RATE_LIMIT, RATE_WINDOW, ALLOW_PATHS, upstream, buckets, server2, isLocalRequest;
 var init_proxy = __esm({
-  "../incremental-sync/server/proxy.mjs"() {
+  "server/proxy.mjs"() {
+    init_local_access();
     TARGET = process.env.TARGET || "http://127.0.0.1:4319";
     PORT2 = Number(process.env.PROXY_PORT || 4320);
     TOKEN = process.env.SYNC_TOKEN || "";
-    RATE_LIMIT = Number(process.env.PROXY_RATE_LIMIT || 60);
+    RATE_LIMIT = Number(process.env.PROXY_RATE_LIMIT || 300);
     RATE_WINDOW = Number(process.env.PROXY_RATE_WINDOW_MS || 6e4);
     ALLOW_PATHS = (process.env.PROXY_ALLOW_PATHS || "/capabilities,/sync/").split(",").map((prefix) => prefix.trim()).filter(Boolean);
     upstream = new URL(TARGET);
@@ -806,7 +879,7 @@ var init_proxy = __esm({
     server2 = http.createServer((req, res) => {
       const client = req.socket.remoteAddress || "unknown";
       const url = new URL(req.url, "http://localhost");
-      if (TOKEN) {
+      if (TOKEN && !isLocalRequest(req)) {
         const provided = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
         if (provided !== TOKEN) {
           res.writeHead(401, { "Content-Type": "application/json" });
@@ -828,8 +901,9 @@ var init_proxy = __esm({
         return;
       }
       const headers = { ...req.headers, host: upstream.host };
+      delete headers["x-mokidown-local"];
       if (TOKEN) headers.authorization = `Bearer ${TOKEN}`;
-      const request = http.request(new URL(req.url, upstream), { method: req.method, headers }, (response) => {
+      const request = http.request({ protocol: upstream.protocol, hostname: upstream.hostname, port: upstream.port, path: url.pathname + url.search, method: req.method, headers }, (response) => {
         res.writeHead(response.statusCode || 502, response.headers);
         response.pipe(res);
       });
@@ -839,6 +913,10 @@ var init_proxy = __esm({
       });
       req.pipe(request);
     });
+    process.on("message", (message) => {
+      if (message === "mokidown-stop") server2.close(() => process.exit(0));
+    });
+    isLocalRequest = registerLocalAccess(server2, Boolean(TOKEN));
     server2.listen(PORT2, process.env.PROXY_HOST || "127.0.0.1", () => {
       console.log(
         `[sync-proxy] http://127.0.0.1:${PORT2} -> ${TARGET} (token ${TOKEN ? "injected" : "off"}, ${RATE_LIMIT} req/${RATE_WINDOW}ms)`
@@ -847,12 +925,12 @@ var init_proxy = __esm({
   }
 });
 
-// ../incremental-sync/bin/cli.mjs
+// bin/cli.mjs
 import { spawn as spawn2 } from "node:child_process";
 import { createServer as createServer3 } from "node:http";
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2, unlinkSync, openSync, closeSync } from "node:fs";
-import { randomBytes } from "node:crypto";
-import { homedir as homedir2 } from "node:os";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync3, unlinkSync as unlinkSync2, openSync, closeSync } from "node:fs";
+import { randomBytes as randomBytes2 } from "node:crypto";
+import { homedir as homedir3 } from "node:os";
 import path2 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 var args2 = process.argv.slice(2);
@@ -860,13 +938,13 @@ if (args2[0] === "--status") args2[0] = "status";
 if (args2[0] === "--stop") args2[0] = "stop";
 var command = args2[0]?.startsWith("-") || !args2.length ? "start" : args2[0];
 var options = command === args2[0] ? args2.slice(1) : args2;
-var home = path2.resolve(process.env.MOKIDOWN_SYNC_HOME || path2.join(homedir2(), ".mokidown-sync"));
+var home = path2.resolve(process.env.MOKIDOWN_SYNC_HOME || path2.join(homedir3(), ".mokidown-sync"));
 var statePath = path2.join(home, "service.json");
 var logPath = path2.join(home, "service.log");
 var pause = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms));
 var readState = () => {
   try {
-    return JSON.parse(readFileSync3(statePath, "utf8"));
+    return JSON.parse(readFileSync4(statePath, "utf8"));
   } catch {
     return null;
   }
@@ -874,7 +952,7 @@ var readState = () => {
 function removeState(expected) {
   if (readState()?.secret === expected?.secret) {
     try {
-      unlinkSync(statePath);
+      unlinkSync2(statePath);
     } catch {
     }
   }
@@ -891,12 +969,12 @@ async function control(state, action = "status") {
 function describe(status) {
   console.log(`MokiDown sync: ${status.phase} (PID ${status.pid})`);
   if (status.endpoint) console.log(`Endpoint: ${status.endpoint}`);
-  if (status.localEndpoint) console.log(`Local: ${status.localEndpoint}`);
+  if (status.localEndpoint) console.log(`Local: ${status.localEndpoint} (enter port ${status.port} or ${status.proxyPort} in MokiDown, no key needed)`);
   console.log(`Log: ${logPath}`);
 }
 async function worker() {
   let phase = "starting", ready = {};
-  const secret = randomBytes(32).toString("hex");
+  const secret = randomBytes2(32).toString("hex");
   const server3 = createServer3((req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.headers.authorization !== `Bearer ${secret}`) {
@@ -923,7 +1001,7 @@ async function worker() {
   });
   const state = { pid: process.pid, controlPort: server3.address().port, secret };
   try {
-    writeFileSync2(statePath, JSON.stringify(state), { flag: "wx", mode: 384 });
+    writeFileSync3(statePath, JSON.stringify(state), { flag: "wx", mode: 384 });
   } catch (error) {
     server3.close();
     throw error;
@@ -949,7 +1027,7 @@ async function main2() {
     await Promise.resolve().then(() => (init_proxy(), proxy_exports));
     return;
   }
-  mkdirSync2(home, { recursive: true });
+  mkdirSync3(home, { recursive: true });
   if (command === "__run") return worker();
   if (command === "run") {
     process.argv = [process.execPath, fileURLToPath2(new URL("./foreground.mjs", import.meta.url)), ...options];
@@ -1014,8 +1092,8 @@ async function main2() {
     const status = await control(started);
     if (status?.phase === "running") {
       describe(status);
-      const token2 = readFileSync3(path2.join(home, "token"), "utf8").trim();
-      console.log(`Credential: ${token2}
+      const token2 = readFileSync4(path2.join(home, "token"), "utf8").trim();
+      console.log(`Remote credential: ${token2}
 Use mokidown-sync stop to shut down.`);
       return;
     }
