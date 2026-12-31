@@ -8,4 +8,5 @@ const token = process.env.SYNC_TOKEN || readFileSync(join(homedir(), '.mokidown-
 const storage = await openLegacyStorage(directory);
 const server = createPluginServer({ plugins:['cloud-sync'],accessKeys:[{key:token,namespace:'default'}],instanceId:'mokidown-sync-local',basePath:'',corsOrigins:['tauri://localhost','http://tauri.localhost','https://tauri.localhost'] },storage);
 server.listen(Number(process.env.PORT || 4319),process.env.HOST || '127.0.0.1',()=>console.log('Protocol v3 sync server ready'));
+process.on('message', message => { if (message === 'mokidown-stop') process.emit('SIGTERM'); });
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(async()=>{await storage.close();process.exit(0);}));

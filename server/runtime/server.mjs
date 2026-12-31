@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { ApiError } from './errors.mjs';
+import { registerLocalAccess } from './local-access.mjs';
 import { cloudSyncPlugin } from './plugins/cloud-sync.mjs';
 
 const digest = (text) => createHash('sha256').update(text).digest();
@@ -67,7 +68,8 @@ export function createPluginServer(config, storage, availablePlugins = [cloudSyn
       if (path === '/healthz' && req.method === 'GET') return send(200, { status: 'ok' });
       const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1] || '';
       const tokenHash = digest(token);
-      const entry = keys.find((candidate) => timingSafeEqual(candidate.digest, tokenHash));
+      const local = isLocalRequest(req);
+      const entry = local ? keys[0] : keys.find((candidate) => timingSafeEqual(candidate.digest, tokenHash));
       if (!entry) throw new ApiError(401, 'ACCESS_KEY_REQUIRED', 'Provide a valid service access key');
       if (path === '/readyz' && req.method === 'GET') {
         await storage.get(`sync:${entry.namespace}`);
@@ -75,7 +77,7 @@ export function createPluginServer(config, storage, availablePlugins = [cloudSyn
       }
       if (path === '/capabilities' && req.method === 'GET') return send(200, {
         service: 'mokidown-plugin-server', version: 1, instanceId: config.instanceId,
-        namespace: entry.namespace, authentication: 'access-key', registration: false,
+        namespace: entry.namespace, authentication: local ? 'local-session' : 'access-key', registration: false,
         plugins: plugins.map(({ id, version, protocolVersion }) => ({ id, version, protocolVersion })),
         limits: { requestBytes: MAX_BODY, decodedBytes: 32 * 1024 * 1024, stateBytes: storage.maxBytes },
       });
@@ -94,6 +96,9 @@ export function createPluginServer(config, storage, availablePlugins = [cloudSyn
       });
     }
   });
+  // 多租户不能推断本机用户所属的命名空间，必须显式使用对应密钥。
+  const isLocalRequest = registerLocalAccess(server,
+    config.localAccess !== false && new Set(keys.map((entry) => entry.namespace)).size === 1);
   server.keepAliveTimeout = 5000;
   return server;
 }

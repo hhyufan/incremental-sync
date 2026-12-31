@@ -15,6 +15,7 @@
  *   PROXY_ALLOW_PATHS  comma separated path prefixes (default /capabilities,/sync/)
  */
 import http from 'node:http';
+import { registerLocalAccess } from './runtime/local-access.mjs';
 
 const TARGET = process.env.TARGET || 'http://127.0.0.1:4319';
 const PORT = Number(process.env.PROXY_PORT || 4320);
@@ -54,7 +55,7 @@ const server = http.createServer((req, res) => {
   const client = req.socket.remoteAddress || 'unknown';
   const url = new URL(req.url, 'http://localhost');
 
-  if (TOKEN) {
+  if (TOKEN && !isLocalRequest(req)) {
     const provided = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (provided !== TOKEN) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -77,8 +78,10 @@ const server = http.createServer((req, res) => {
   }
 
   const headers = { ...req.headers, host: upstream.host };
+  // 代理只向固定上游发送服务密钥，不能透传当前监听端口的本机凭据。
+  delete headers['x-mokidown-local'];
   if (TOKEN) headers.authorization = `Bearer ${TOKEN}`;
-  const request = http.request(new URL(req.url, upstream), { method: req.method, headers }, (response) => {
+  const request = http.request({ protocol: upstream.protocol, hostname: upstream.hostname, port: upstream.port, path: url.pathname + url.search, method: req.method, headers }, (response) => {
     res.writeHead(response.statusCode || 502, response.headers);
     response.pipe(res);
   });
@@ -89,6 +92,10 @@ const server = http.createServer((req, res) => {
   req.pipe(request);
 });
 
+process.on('message', message => {
+  if (message === 'mokidown-stop') server.close(() => process.exit(0));
+});
+const isLocalRequest = registerLocalAccess(server, Boolean(TOKEN));
 server.listen(PORT, process.env.PROXY_HOST || '127.0.0.1', () => {
   console.log(
     `[sync-proxy] http://127.0.0.1:${PORT} -> ${TARGET} ` +

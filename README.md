@@ -14,7 +14,7 @@ npx github:hhyufan/incremental-sync stop
 
 `start` 默认在后台运行，命令返回后可以关闭终端。省略子命令也会后台启动。`stop` 同时关闭服务、内置代理和隧道；`status` 显示运行状态、PID、当前地址和日志位置。重复启动复用现有实例。`run` 保留前台模式，供 Docker / systemd 管理。
 
-单文件部署：从 [v1.8.0 Release](https://github.com/hhyufan/incremental-sync/releases/tag/v1.8.0) 下载 `standalone.mjs`，放在固定目录：
+单文件部署：从 [v1.12.0 Release](https://github.com/hhyufan/incremental-sync/releases/tag/v1.12.0) 下载 `standalone.mjs`，放在固定目录：
 
 ```sh
 node standalone.mjs start
@@ -24,7 +24,15 @@ node standalone.mjs stop
 
 单文件包由同一套服务端代码生成，包含后台管理、版本校验、SQLite 存储与历史 API，不再维护第二套同步实现。兼容 `--status` / `--stop` 写法。
 
-启动时输出的 `Endpoint` 和 `Credential` 填入「语言服务 → 服务插件 → MokiDown 增量同步服务」，再选择授权目录。`status` 不输出密钥，密钥保存在下面的数据目录中。
+在「语言服务 → 服务插件」启用增量同步，选择允许同步的目录。首次连接本机服务时，填写 `4320` 并点击「保存并测试连接」即可。已授权目录会保留。
+
+| 运行方式 | 服务地址输入示例 | 认证 |
+| --- | --- | --- |
+| 同一用户启动的本机服务 | `4319`、`4320`、`localhost:4320`、`http://127.0.0.1:4320` | 默认自动连接，隐藏密钥框 |
+| 本机单独部署且使用前缀 | `http://localhost:8787/api` | 单命名空间且与桌面端共享用户主目录时支持自动连接 |
+| 局域网、隧道、容器或其他系统用户 | `http://192.168.1.20:4320`、`https://sync.example.com/api` | 填写服务输出的远程访问密钥 |
+
+自动连接要求新版 MokiDown 桌面端和 1.12.0 起的服务。本机旧版服务或多命名空间部署可关闭「本机自动连接」后输入原有密钥。切换到自动连接不会覆盖已保存的远端密钥。
 
 ### 本机、局域网和反向代理
 
@@ -64,7 +72,7 @@ location / {
 
 设置 `MOKIDOWN_SYNC_HOME` 可运行独立实例；同一实例执行 start / stop / status 时必须使用同一个目录。`DATA_DIR` 可单独指定数据库目录。`--token` 或 `SYNC_TOKEN` 可指定并保存访问密钥。
 
-升级前先停止旧服务。旧的前台版本需要在原终端按 Ctrl+C，旧 Docker 用 `docker compose down`；新管理命令只停止自己管理的实例。替换单文件包或更新仓库后重新启动，不要删除数据目录。旧 `documents.json` 保留并备份，首次启动导入 SQLite，已存在的有效历史也会补入；已被旧服务覆盖、没有留存的历史无法重建。插件与服务端均建议升级到 1.8.0。
+升级前先停止旧服务。旧的前台版本需要在原终端按 Ctrl+C，旧 Docker 用 `docker compose down`；新管理命令只停止自己管理的实例。替换单文件包或更新仓库后重新启动，不要删除数据目录。旧 `documents.json` 保留并备份，首次启动导入 SQLite，已存在的有效历史也会补入；已被旧服务覆盖、没有留存的历史无法重建。插件与服务端均建议升级到 1.12.0。
 
 ## 冲突、失败与历史
 
@@ -76,7 +84,9 @@ location / {
 
 ## API 对接
 
-所有业务接口需要 `Authorization: Bearer <访问密钥>`；写请求使用 `Content-Type: application/json`。
+远程业务请求使用 `Authorization: Bearer <访问密钥>`，写请求使用 `Content-Type: application/json`。
+
+本机服务与代理各自生成临时凭据并登记到当前用户的 `~/.mokidown/services/mokidown.incremental-sync/<端口>.key`。桌面端仅对回环地址读取对应端口的登记，插件脚本接触不到凭据。停止服务后会清理登记，重启将更换凭据。不要把该目录加入同步或公开共享。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -98,7 +108,7 @@ location / {
 
 ## 开发验证
 
-客户端使用 TypeScript 和 SDK 2.5 的装饰器依赖注入。等价脚手架选项为 `-l ts --di`。工程保留 `experimentalDecorators`，无需安装 Jimple。
+客户端的引擎、协议、会话、控制器和展示工具全部使用严格模式 TypeScript，依赖注入使用 SDK 2.5 的装饰器。等价脚手架选项为 `-l ts --di`。工程保留 `experimentalDecorators`，无需安装 Jimple。
 
 | 路径 | 职责 |
 | --- | --- |

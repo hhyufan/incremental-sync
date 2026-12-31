@@ -174,6 +174,8 @@ v2 包使用 `apiVersion:1`、`assets.script`、`assets.styles`；包内包含 `
 | `versions.set(source)` / `remove(path)` | editor.read，侧边栏按插件和完整 `path` 区分版本源，更新和移除时请传入相同的路径字符串 |
 | `versions.onDidSelect(cb)` / `onDidRequestRefresh(cb)` | editor.read，选择、刷新回调交给插件 |
 
+桌面端插件如需本机自动连接，可在清单 `configuration` 中声明 `"localAccess": "auto"`。服务端要按当前用户、插件 ID 和端口登记临时凭据，参见 `services/sync-server/src/local-access.mjs`。设置页和 `net.request` 共用认证策略。仅回环地址支持自动连接，局域网与公网仍使用访问密钥。
+
 配置支持 text、boolean、number、select。三个保留键 `endpoint`、`credential`、`workspace` 必须分别使用 url、secret、directory 类型，服务地址可读，密钥及工作区路径不进入公开配置。最多 32 个字段，键不得重复。select 使用 `{label,value}[]`，number 可声明 min/max，非密钥字段可声明 default。普通设置通过 `configuration.onDidChange` 实时更新。更换服务地址、工作区或凭据时，宿主会销毁旧沙箱，再以新配置启动插件。
 
 ## 注册、并发与卸载
