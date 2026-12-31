@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IncrementalSync, sha256, validPath, decodeDocument } from '../src/domain/engine.mjs';
+import { IncrementalSync, sha256, validPath, decodeDocument } from '../src/domain/engine.ts';
 import { cloudSyncPlugin } from '../../services/sync-server/src/plugins/cloud-sync.mjs';
 import { openStorage } from '../../services/sync-server/src/storage.mjs';
 
@@ -224,4 +224,25 @@ test('racing first uploads of one path use one identity and require resolution',
   const id=Object.keys(loser.state.conflicts)[0];assert.ok(id);await loser.resolve(id,'local');
   assert.deepEqual(loser.state.conflicts,{});assert.equal(Object.keys((await f.storage.get('sync:default')).files).length,1);
  }finally{await f.storage.close();}
+});
+
+test('取消扫描不会覆盖待提交记录，下个周期可以继续同步', async () => {
+  const f = await fixture();
+  try {
+    const device = f.device('cancel', {'notes.md':'pending'});
+    const engine = device.create(async (method, args) => {
+      if (method === 'fs.list' && !cancelled) {
+        cancelled = true;
+        engine.cancelCycle();
+      }
+      return device.rpc(method, args);
+    });
+    let cancelled = false;
+    await engine.cycle();
+    assert.equal(engine.state.pending, null);
+    assert.equal(device.calls.some(call => call.method === 'PUT'), false);
+    await engine.cycle();
+    assert.equal(device.calls.filter(call => call.method === 'PUT').length, 1);
+    assert.equal(engine.lastError, null);
+  } finally { await f.storage.close(); }
 });
